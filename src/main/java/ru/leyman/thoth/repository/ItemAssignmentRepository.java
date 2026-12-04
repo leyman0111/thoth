@@ -11,7 +11,7 @@ import java.util.UUID;
 
 public interface ItemAssignmentRepository extends JpaRepository<ItemAssignment, Long> {
 
-    /** Все доли сессии одним запросом (без N+1). */
+    /** Все назначения сессии одним запросом (без N+1). */
     @Query("""
             select a from ItemAssignment a
             join fetch a.item i
@@ -23,7 +23,7 @@ public interface ItemAssignmentRepository extends JpaRepository<ItemAssignment, 
 
     Optional<ItemAssignment> findByItemIdAndGuestId(Long itemId, Long guestId);
 
-    /** Доли одной позиции в порядке добавления, с гостями (без N+1). */
+    /** Назначения одной позиции в порядке добавления, с гостями (без N+1). */
     @Query("select a from ItemAssignment a join fetch a.guest where a.item.id = :itemId order by a.id")
     List<ItemAssignment> findAllByItemIdOrderByIdAsc(@Param("itemId") Long itemId);
 }

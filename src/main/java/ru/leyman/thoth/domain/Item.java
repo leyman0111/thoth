@@ -42,14 +42,19 @@ public class Item {
     @Column(name = "price", nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
+    /** Количество из чека. */
+    @Column(name = "quantity", nullable = false, precision = 10, scale = 2)
+    private BigDecimal quantity;
+
     /** Код валюты ISO 4217 (RUB, USD, ...). */
     @Column(name = "currency", nullable = false, length = 3)
     private String currency;
 
-    public Item(Session session, String name, BigDecimal price, String currency) {
+    public Item(Session session, String name, BigDecimal price, BigDecimal quantity, String currency) {
         this.session = session;
         this.name = name;
         this.price = price;
+        this.quantity = quantity;
         this.currency = currency;
     }
 }

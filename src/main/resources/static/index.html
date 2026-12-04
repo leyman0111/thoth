@@ -24,7 +24,7 @@
     <!-- Экран 2: гости -->
     <section class="screen" id="screen-guests" data-screen="guests" hidden>
         <h2>Кто за столом?</h2>
-        <p class="hint">Каждое имя — с новой строки. Список задаётся один раз, порядок важен: остаток доли получает следующий гость.</p>
+        <p class="hint">Каждое имя — с новой строки. Список задаётся один раз и дальше не меняется.</p>
         <label class="field">
             <span class="field__label">Гости</span>
             <textarea id="guest-names" rows="6" placeholder="Аня&#10;Боря&#10;Вика" autocomplete="off"></textarea>
@@ -56,7 +56,7 @@
         </nav>
 
         <div class="tab-panel" data-panel="items">
-            <p class="hint">Выберите гостя и укажите долю от 0 до 1. Если доля меньше 1, остаток уйдёт следующему гостю.</p>
+            <p class="hint">Выберите гостя и укажите, сколько он потребил. Сумма по позиции должна совпадать с количеством в чеке (допустимо расхождение до 10%).</p>
             <div id="items" class="items"></div>
         </div>
 

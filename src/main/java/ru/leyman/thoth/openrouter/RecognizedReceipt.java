@@ -11,8 +11,10 @@ import java.util.List;
 public record RecognizedReceipt(List<Line> items) {
 
     /**
+     * @param price    стоимость всей строки (с учётом количества)
+     * @param quantity количество из чека; null, если не указано
      * @param currency как вернула модель; null, если не указана
      */
-    public record Line(String name, BigDecimal price, String currency) {
+    public record Line(String name, BigDecimal price, BigDecimal quantity, String currency) {
     }
 }

@@ -16,7 +16,7 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     Optional<Item> findByIdAndSessionId(Long id, UUID sessionId);
 
-    /** Перераспознавание чека: старые позиции и их доли удаляются каскадом в БД. */
+    /** Перераспознавание чека: старые позиции и их назначения удаляются каскадом в БД. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Item i where i.session.id = :sessionId")
     int deleteAllBySessionId(@Param("sessionId") UUID sessionId);

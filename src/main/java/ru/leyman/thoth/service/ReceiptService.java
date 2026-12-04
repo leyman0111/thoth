@@ -38,6 +38,7 @@ public class ReceiptService {
 
     private static final int MAX_NAME = 255;
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99"); // NUMERIC(12,2)
+    private static final BigDecimal MAX_QUANTITY = new BigDecimal("99999999.99"); // NUMERIC(10,2)
 
     private final SessionService sessionService;
     private final OpenRouterClient openRouter;
@@ -114,7 +115,12 @@ public class ReceiptService {
             if (name.length() > MAX_NAME) {
                 name = name.substring(0, MAX_NAME);
             }
-            result.add(new SessionService.ReceiptItem(name, price, base));
+            BigDecimal quantity = line.quantity() == null
+                    ? BigDecimal.ONE.setScale(2) : line.quantity().setScale(2, RoundingMode.HALF_UP);
+            if (quantity.signum() <= 0 || quantity.compareTo(MAX_QUANTITY) > 0) {
+                quantity = BigDecimal.ONE.setScale(2);
+            }
+            result.add(new SessionService.ReceiptItem(name, price, quantity, base));
             if (result.size() > maxItems) {
                 throw ApiException.unprocessable("В чеке слишком много позиций (больше " + maxItems + ")");
             }

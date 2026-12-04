@@ -15,7 +15,7 @@ import java.util.Map;
 /**
  * Разбор текстового ответа LLM в позиции чека.
  * <p>
- * Ожидается JSON-массив {@code [{"name": ..., "price": ..., "currency": ...}]}, но модели нередко
+ * Ожидается JSON-массив {@code [{"name": ..., "price": ..., "quantity": ..., "currency": ...}]}, но модели нередко
  * отступают от формата, поэтому парсер терпим к типичным отклонениям:
  * <ul>
  *     <li>JSON в обёртке {@code ```json ... ```} или с текстом вокруг;</li>
@@ -53,7 +53,7 @@ public class ReceiptResponseParser {
             if (name == null || price == null) {
                 continue;
             }
-            lines.add(new RecognizedReceipt.Line(name, price, text(node.get("currency"))));
+            lines.add(new RecognizedReceipt.Line(name, price, decimal(node.get("quantity")), text(node.get("currency"))));
         }
         if (lines.isEmpty()) {
             throw ApiException.unprocessable("В ответе модели нет позиций с названием и ценой");

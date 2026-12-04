@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Полное состояние сессии для Mini App: позиции, гости, доли и посчитанные суммы. */
+/** Полное состояние сессии для Mini App: позиции, гости, потреблённые количества и посчитанные суммы. */
 public record SessionResponse(
         UUID id,
         SessionStatus status,

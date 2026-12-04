@@ -292,7 +292,22 @@ select:disabled {
     color: var(--danger);
 }
 
-.share-row {
+/* Расхождение потреблённого количества с чеком больше 10%: предупреждение, не блокировка */
+.item--mismatch {
+    box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.item__status--mismatch {
+    color: var(--danger);
+}
+
+.item__qty {
+    color: var(--hint);
+    font-weight: 500;
+    margin-right: 6px;
+}
+
+.qty-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 88px;
     gap: 8px;
@@ -300,7 +315,7 @@ select:disabled {
     margin-top: 6px;
 }
 
-.share-row__amount {
+.qty-row__amount {
     grid-column: 1 / -1;
     font-size: 12px;
     color: var(--hint);
@@ -308,25 +323,25 @@ select:disabled {
     font-variant-numeric: tabular-nums;
 }
 
-.share-row input::-webkit-outer-spin-button,
-.share-row input::-webkit-inner-spin-button {
+.qty-row input::-webkit-outer-spin-button,
+.qty-row input::-webkit-inner-spin-button {
     -webkit-appearance: none;
     margin: 0;
 }
 
-.share-row input {
+.qty-row input {
     -moz-appearance: textfield;
     text-align: right;
     font-variant-numeric: tabular-nums;
     background: var(--bg);
 }
 
-.share-row select {
+.qty-row select {
     background-color: var(--bg);
 }
 
-.share-row--new select,
-.share-row--new input {
+.qty-row--new select,
+.qty-row--new input {
     border: 1px dashed var(--separator);
 }
 
@@ -335,7 +350,7 @@ input.is-invalid {
     color: var(--danger);
 }
 
-.share-row__error {
+.qty-row__error {
     grid-column: 1 / -1;
     color: var(--danger);
     font-size: 12px;

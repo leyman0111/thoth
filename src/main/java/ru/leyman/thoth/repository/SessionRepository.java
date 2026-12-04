@@ -18,7 +18,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID> {
     /** Сессия, только если она принадлежит пользователю: чужая сессия неотличима от несуществующей. */
     Optional<Session> findByIdAndUserTelegramId(UUID id, Long telegramId);
 
-    /** То же с блокировкой строки сессии (SELECT ... FOR UPDATE): правки долей в сессии идут по очереди. */
+    /** То же с блокировкой строки сессии (SELECT ... FOR UPDATE): правки количеств в сессии идут по очереди. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Session s where s.id = :id and s.user.telegramId = :telegramId")
     Optional<Session> findOwnedForUpdate(@Param("id") UUID id, @Param("telegramId") Long telegramId);

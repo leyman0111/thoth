@@ -1,9 +1,9 @@
 /*
  * Thoth — Telegram Mini App для разделения чека.
  *
- * Логика долей живёт на сервере (BillSplitterService): фронтенд отправляет одну долю
- * через POST /assign, а сервер сам добавляет «остаточного» гостя, продолжает цепочку
- * и возвращает всю сессию, которую мы просто перерисовываем.
+ * Логика расчёта живёт на сервере (BillSplitterService): фронтенд отправляет потреблённое
+ * гостем количество через POST /assign, сервер считает s = v * S / P и возвращает всю
+ * сессию, которую мы просто перерисовываем. Гости добавляются на позицию только вручную.
  */
 (() => {
     'use strict';
@@ -13,6 +13,7 @@
     const DEFAULT_TIMEOUT_MS = 20_000;
     const MAX_FILE_BYTES = 10 * 1024 * 1024;
     const MAX_GUESTS = 30;
+    const MAX_QUANTITY = 99_999_999.99;   // NUMERIC(10,2) на сервере
 
     const tg = window.Telegram?.WebApp;
     const $ = (id) => document.getElementById(id);
@@ -347,7 +348,8 @@
             minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouping,
         });
     };
-    const share = (value) => Number(value).toFixed(2);
+    const qty = (value) => (Number(value) || 0).toLocaleString('ru-RU', {maximumFractionDigits: 2});
+    const qtyValue = (value) => String(Math.round((Number(value) || 0) * 100) / 100);
 
     /** Мини-хелпер для DOM: данные вставляются только через textContent — без XSS. */
     function h(tag, attrs = {}, ...children) {
@@ -384,65 +386,73 @@
     }
 
     function renderItem(item, guests) {
-        const sum = item.assignments.reduce((acc, a) => acc + Math.round(a.shareRatio * 100), 0);
+        const consumed = item.assignments.reduce((acc, a) => acc + Math.round(Number(a.quantity) * 100), 0) / 100;
         const card = h('div', {class: 'card item', 'data-item': item.id},
             h('div', {class: 'item__head'},
                 h('span', {class: 'item__name', text: item.name}),
-                h('span', {class: 'item__price', text: `${money(item.price)} ₽`})),
+                h('span', {class: 'item__price'},
+                    h('span', {class: 'item__qty', text: `× ${qty(item.quantity)}`}),
+                    `${money(item.price)} ₽`)),
         );
 
         if (item.status === 'UNASSIGNED') {
             card.append(h('p', {class: 'item__status item__status--todo', text: 'Никому не назначено'}));
-        } else if (sum !== 100) {
-            card.append(h('p', {class: 'item__status item__status--todo', text: `Сумма долей ${share(sum / 100)}`}));
+        } else if (item.quantityMismatch) {
+            // Расхождение с количеством чека больше 10%: предупреждение, итог не блокируется
+            card.classList.add('item--mismatch');
+            card.append(h('p', {
+                class: 'item__status item__status--mismatch',
+                text: `Гости указали ${qty(consumed)} из ${qty(item.quantity)} — расхождение больше 10%`,
+            }));
         }
 
-        // Строки существующих долей: гость зафиксирован, меняется только доля
+        // Строки существующих назначений: гость зафиксирован, меняется только количество
         for (const a of item.assignments) {
-            card.append(renderShareRow(item, guests, a));
+            card.append(renderQuantityRow(item, guests, a));
         }
 
-        // Новая строка: гость, которого ещё нет на позиции
+        // Новая строка: гость, которого ещё нет на позиции (добавляется только вручную)
         const taken = new Set(item.assignments.map((a) => a.guestId));
         const free = guests.filter((g) => !taken.has(g.id));
         if (free.length) {
-            card.append(renderNewRow(item, free));
+            const remaining = Math.max(0, Math.round((Number(item.quantity) - consumed) * 100) / 100);
+            card.append(renderNewRow(item, free, remaining));
         }
         return card;
     }
 
-    function renderShareRow(item, guests, assignment) {
+    function renderQuantityRow(item, guests, assignment) {
         const select = h('select', {disabled: true, 'aria-label': 'Гость'},
             ...guests.map((g) => h('option', {value: g.id, text: g.name, selected: g.id === assignment.guestId})));
-        const input = shareInput(share(assignment.shareRatio));
-        const error = h('p', {class: 'share-row__error', hidden: true});
+        const input = quantityInput(qtyValue(assignment.quantity));
+        const error = h('p', {class: 'qty-row__error', hidden: true});
 
-        attachShareValidation(input, error, assignment.shareRatio);
+        attachQuantityValidation(input, error, assignment.quantity);
         input.addEventListener('change', () => {
-            const value = readShare(input, error);
+            const value = readQuantity(input, error);
             if (value === null) {
-                input.value = share(assignment.shareRatio);   // недопустимое значение не отправляем
+                input.value = qtyValue(assignment.quantity);   // недопустимое значение не отправляем
                 clearError(input, error);
                 return;
             }
-            if (value === Number(share(assignment.shareRatio))) return;
+            if (value === Number(qtyValue(assignment.quantity))) return;
             assign(item.id, assignment.guestId, value);
         });
 
-        return h('div', {class: 'share-row'},
+        return h('div', {class: 'qty-row'},
             select, input, error,
-            h('span', {class: 'share-row__amount', text: `${money(assignment.amount)} ₽`}));
+            h('span', {class: 'qty-row__amount', text: `${money(assignment.amount)} ₽`}));
     }
 
-    function renderNewRow(item, freeGuests) {
+    function renderNewRow(item, freeGuests, remaining) {
         const isFirst = item.assignments.length === 0;
         const select = h('select', {'aria-label': 'Добавить гостя'},
             h('option', {value: '', text: isFirst ? 'Кто ел?' : '+ добавить гостя'}),
             ...freeGuests.map((g) => h('option', {value: g.id, text: g.name})));
-        const input = shareInput('');
-        input.placeholder = isFirst ? '1.00' : '0.00';
-        const error = h('p', {class: 'share-row__error', hidden: true});
-        attachShareValidation(input, error, null);
+        const input = quantityInput('');
+        input.placeholder = qtyValue(remaining);
+        const error = h('p', {class: 'qty-row__error', hidden: true});
+        attachQuantityValidation(input, error, null);
 
         const send = () => {
             const guestId = Number(select.value);
@@ -450,54 +460,55 @@
                 if (input.value !== '') toast('Сначала выберите гостя');
                 return;
             }
-            let value = input.value === '' ? (isFirst ? 1 : 0) : readShare(input, error);
+            // Без введённого количества — остаток от количества чека (не меньше 0)
+            const value = input.value === '' ? remaining : readQuantity(input, error);
             if (value === null) return;
             assign(item.id, guestId, value);
         };
         select.addEventListener('change', send);
         input.addEventListener('change', send);
 
-        return h('div', {class: 'share-row share-row--new'}, select, input, error);
+        return h('div', {class: 'qty-row qty-row--new'}, select, input, error);
     }
 
-    function shareInput(value) {
+    function quantityInput(value) {
         return h('input', {
-            type: 'number', step: '0.01', min: '0', max: '1',
-            inputmode: 'decimal', value, 'aria-label': 'Доля',
+            type: 'number', step: '0.01', min: '0',
+            inputmode: 'decimal', value, 'aria-label': 'Количество',
         });
     }
 
     /**
-     * Пока пользователь печатает: подсвечиваем значение вне [0; 1] и не даём его отправить.
-     * Если доля увеличилась, разницу сервер заберёт у гостей ниже по списку, так что
-     * сумма по позиции всегда остаётся 1.00.
+     * Пока пользователь печатает: подсвечиваем отрицательные и слишком большие значения
+     * и не даём их отправить. Расхождение суммы количеств с чеком — не ошибка ввода:
+     * сервер вернёт флаг quantityMismatch, и позиция подсветится предупреждением.
      */
-    function attachShareValidation(input, error, previous) {
+    function attachQuantityValidation(input, error, previous) {
         input.addEventListener('input', () => {
             if (input.value === '') {
                 clearError(input, error);
                 return;
             }
-            readShare(input, error);
+            readQuantity(input, error);
         });
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') input.blur();
             if (e.key === 'Escape' && previous != null) {
-                input.value = share(previous);
+                input.value = qtyValue(previous);
                 clearError(input, error);
                 input.blur();
             }
         });
     }
 
-    /** Значение доли или null, если оно недопустимо (ошибка показывается под полем). */
-    function readShare(input, error) {
+    /** Значение количества или null, если оно недопустимо (ошибка показывается под полем). */
+    function readQuantity(input, error) {
         const raw = input.value.replace(',', '.');
         const value = Number(raw);
         let message = null;
-        if (raw === '' || Number.isNaN(value)) message = 'Введите число от 0 до 1';
-        else if (value < 0) message = 'Доля не может быть меньше 0';
-        else if (value > 1) message = 'Доля не может быть больше 1';
+        if (raw === '' || Number.isNaN(value)) message = 'Введите число не меньше 0';
+        else if (value < 0) message = 'Количество не может быть меньше 0';
+        else if (value > MAX_QUANTITY) message = 'Слишком большое количество';
 
         if (message) {
             input.classList.add('is-invalid');
@@ -515,17 +526,17 @@
     }
 
     /**
-     * Одна доля → сервер пересчитывает остальные (остаток — следующему гостю, цепочкой)
+     * Количество одного гостя → сервер обновляет только его строку
      * и возвращает всю сессию.
      */
-    function assign(itemId, guestId, shareRatio) {
+    function assign(itemId, guestId, quantity) {
         const card = document.querySelector(`[data-item="${itemId}"]`);
         card?.classList.add('is-busy');
 
         state.queue = state.queue.then(async () => {
             try {
                 state.session = await api(`/${state.session.id}/assign`, {
-                    method: 'POST', json: {itemId, guestId, shareRatio},
+                    method: 'POST', json: {itemId, guestId, quantity},
                 });
                 haptic('success');
             } catch (e) {
