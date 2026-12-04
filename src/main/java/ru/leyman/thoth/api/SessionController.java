@@ -91,17 +91,17 @@ public class SessionController {
     }
 
     /**
-     * {itemId, guestId, shareRatio}. Доли остальных гостей пересчитываются так, чтобы сумма по позиции
-     * была ровно 1.00; остаток может уйти следующему гостю из списка. Возвращает всю сессию.
+     * {itemId, guestId, quantity}. Меняется только строка указанного гостя,
+     * другие гости не добавляются и не пересчитываются. Возвращает всю сессию.
      */
     @PostMapping(path = "/{sessionId}/assign", consumes = MediaType.APPLICATION_JSON_VALUE)
     public SessionResponse assign(@RequestAttribute(TelegramUser.ATTRIBUTE) TelegramUser user,
                                   @PathVariable UUID sessionId,
                                   @Valid @RequestBody AssignRequest request) {
-        return billSplitter.assign(sessionId, user.id(), request.itemId(), request.guestId(), request.shareRatio());
+        return billSplitter.assign(sessionId, user.id(), request.itemId(), request.guestId(), request.quantity());
     }
 
-    /** Финальный расчёт: Σ (цена × доля) по гостям с «умным округлением». Ничего не меняет в БД. */
+    /** Финальный расчёт: Σ (v * S / P) по гостям с «умным округлением». Ничего не меняет в БД. */
     @PostMapping("/{sessionId}/recalculate")
     public SplitSummaryResponse recalculate(@RequestAttribute(TelegramUser.ATTRIBUTE) TelegramUser user,
                                             @PathVariable UUID sessionId) {

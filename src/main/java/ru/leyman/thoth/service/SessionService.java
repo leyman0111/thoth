@@ -66,7 +66,7 @@ public class SessionService {
 
     /**
      * Задаёт список гостей. Вызывается один раз в начале: количество и порядок гостей
-     * дальше не меняются (порядок определяет, кто получает остаток доли). Переводит сессию в AWAITING_PHOTO.
+     * дальше не меняются. Переводит сессию в AWAITING_PHOTO.
      */
     @Transactional
     public SessionResponse addGuests(UUID sessionId, long userId, List<String> names) {
@@ -131,13 +131,13 @@ public class SessionService {
         return current;
     }
 
-    /** Шаг 3 (успех): заменяет позиции распознанными и ставит READY. Старые доли удаляются каскадом. */
+    /** Шаг 3 (успех): заменяет позиции распознанными и ставит READY. Старые назначения удаляются каскадом. */
     @Transactional
     public void completeProcessing(UUID sessionId, List<ReceiptItem> items) {
         itemRepository.deleteAllBySessionId(sessionId);
         Session ref = sessionRepository.getReferenceById(sessionId);
         itemRepository.saveAll(items.stream()
-                .map(i -> new Item(ref, i.name(), i.price(), i.currency()))
+                .map(i -> new Item(ref, i.name(), i.price(), i.quantity(), i.currency()))
                 .toList());
         itemRepository.flush();
         sessionRepository.updateStatus(sessionId, SessionStatus.READY);
@@ -149,7 +149,7 @@ public class SessionService {
         sessionRepository.compareAndSetStatus(sessionId, SessionStatus.PROCESSING, previous);
     }
 
-    public record ReceiptItem(String name, BigDecimal price, String currency) {
+    public record ReceiptItem(String name, BigDecimal price, BigDecimal quantity, String currency) {
     }
 
     // ------------------------------------------------------------------- read
@@ -159,7 +159,7 @@ public class SessionService {
         return load(requireOwned(sessionId, userId));
     }
 
-    /** Финальный расчёт по текущим долям (BillSplitterService.calculate). Ничего не меняет в БД. */
+    /** Финальный расчёт по текущим количествам (BillSplitterService.calculate). Ничего не меняет в БД. */
     @Transactional(readOnly = true)
     public SplitSummaryResponse recalculate(UUID sessionId, long userId) {
         return load(requireOwned(sessionId, userId)).summary();
@@ -176,17 +176,17 @@ public class SessionService {
     private SessionResponse buildView(Session session, List<Item> items, List<Guest> guests,
                                       List<ItemAssignment> assignments) {
         BillSplitterService.FinalSplit split = BillSplitterService.calculate(
-                items.stream().map(i -> new BillSplitterService.ItemLine(i.getId(), i.getPrice())).toList(),
+                items.stream().map(i -> new BillSplitterService.ItemLine(i.getId(), i.getPrice(), i.getQuantity())).toList(),
                 guests.stream().map(Guest::getId).toList(),
                 assignments.stream()
-                        .map(a -> new BillSplitterService.Share(a.getItem().getId(), a.getGuest().getId(), a.getShareRatio()))
+                        .map(a -> new BillSplitterService.Consumption(a.getItem().getId(), a.getGuest().getId(), a.getQuantity()))
                         .toList());
 
         Map<Long, Guest> guestById = guests.stream().collect(Collectors.toMap(Guest::getId, g -> g));
         Map<Long, Long> itemsPerGuest = assignments.stream()
-                .filter(a -> a.getShareRatio().signum() > 0)
+                .filter(a -> a.getQuantity().signum() > 0)
                 .collect(Collectors.groupingBy(a -> a.getGuest().getId(), Collectors.counting()));
-        // Порядок строк как в ShareRebalancer: в порядке добавления гостей на позицию
+        // Строки позиции — в порядке добавления гостей на неё
         Map<Long, List<ItemAssignment>> byItem = assignments.stream()
                 .sorted(Comparator.comparing(ItemAssignment::getId))
                 .collect(Collectors.groupingBy(a -> a.getItem().getId(), LinkedHashMap::new, Collectors.toList()));
@@ -198,15 +198,21 @@ public class SessionService {
                 .toList();
 
         List<ItemResponse> itemViews = items.stream().map(i -> {
-            List<ItemResponse.Assignment> rows = byItem.getOrDefault(i.getId(), List.of()).stream()
+            List<ItemAssignment> itemAssignments = byItem.getOrDefault(i.getId(), List.of());
+            BigDecimal consumedTotal = itemAssignments.stream()
+                    .map(ItemAssignment::getQuantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            List<ItemResponse.Assignment> rows = itemAssignments.stream()
                     .map(a -> {
                         Guest g = guestById.get(a.getGuest().getId());
-                        return new ItemResponse.Assignment(g.getId(), g.getName(),
-                                a.getShareRatio(), BillSplitterService.amountFor(i.getPrice(), a.getShareRatio()));
+                        return new ItemResponse.Assignment(g.getId(), g.getName(), a.getQuantity(),
+                                BillSplitterService.amountFor(i.getPrice(), a.getQuantity(), consumedTotal));
                     })
                     .toList();
-            return new ItemResponse(i.getId(), i.getName(), i.getPrice(), i.getCurrency(),
-                    rows.isEmpty() ? ItemResponse.Status.UNASSIGNED : ItemResponse.Status.ASSIGNED, rows);
+            boolean assigned = consumedTotal.signum() > 0;
+            boolean mismatch = assigned && !BillSplitterService.quantityMatches(i.getQuantity(), consumedTotal);
+            return new ItemResponse(i.getId(), i.getName(), i.getPrice(), i.getQuantity(), i.getCurrency(),
+                    assigned ? ItemResponse.Status.ASSIGNED : ItemResponse.Status.UNASSIGNED, mismatch, rows);
         }).toList();
 
         String currency = items.isEmpty() ? null : items.getFirst().getCurrency();

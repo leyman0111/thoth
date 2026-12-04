@@ -21,11 +21,19 @@ class ReceiptResponseParserTest {
     @Test
     void parsesPlainArray() {
         var receipt = parser.parse("""
-                [{"name": "Борщ", "price": 450, "currency": "RUB"}, {"name": "Компот", "price": 120.5}]""");
+                [{"name": "Борщ", "price": 450, "quantity": 2, "currency": "RUB"}, {"name": "Компот", "price": 120.5}]""");
 
         assertThat(receipt.items()).containsExactly(
-                new Line("Борщ", d("450"), "RUB"),
-                new Line("Компот", d("120.5"), null));
+                new Line("Борщ", d("450"), d("2"), "RUB"),
+                new Line("Компот", d("120.5"), null, null));
+    }
+
+    @Test
+    void parsesStringAndFractionalQuantities() {
+        var receipt = parser.parse("""
+                [{"name": "Пиво", "price": 600, "quantity": "3 шт"}, {"name": "Сыр", "price": 300, "quantity": 0.25}]""");
+
+        assertThat(receipt.items()).extracting(Line::quantity).containsExactly(d("3"), d("0.25"));
     }
 
     @Test
@@ -42,7 +50,7 @@ class ReceiptResponseParserTest {
     @Test
     void parsesArrayWrappedInObject() {
         var receipt = parser.parse("{\"items\": [{\"name\": \"Суп\", \"price\": 300}]}");
-        assertThat(receipt.items()).containsExactly(new Line("Суп", d("300"), null));
+        assertThat(receipt.items()).containsExactly(new Line("Суп", d("300"), null, null));
     }
 
     @Test

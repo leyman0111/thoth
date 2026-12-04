@@ -9,7 +9,7 @@ import java.util.List;
  *
  * @param complete           все позиции назначены
  * @param unassignedItemIds  позиции, которые ещё никому не назначены
- * @param roundingAdjustment сколько добавлено гостю с наибольшей долей, чтобы итоги сошлись с чеком
+ * @param roundingAdjustment сколько добавлено гостю с наибольшей суммой, чтобы итоги сошлись с чеком
  */
 public record SplitSummaryResponse(
         String currency,

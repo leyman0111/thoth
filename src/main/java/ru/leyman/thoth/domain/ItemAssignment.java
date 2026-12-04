@@ -20,8 +20,9 @@ import org.hibernate.annotations.OnDeleteAction;
 import java.math.BigDecimal;
 
 /**
- * Доля гостя в позиции: shareRatio ∈ (0; 1], например 0.50 или 0.25.
- * Сумма долей по позиции ≤ 1 проверяется в сервисном слое (CHECK на агрегат в PostgreSQL не выразить).
+ * Потреблённое гостем количество позиции, например 1 или 0.50.
+ * Расхождение суммы количеств с количеством чека более чем на 10% — предупреждение
+ * в интерфейсе (CHECK на агрегат в PostgreSQL не выразить), расчёт не блокируется.
  */
 @Entity
 @Table(name = "item_assignments",
@@ -46,12 +47,12 @@ public class ItemAssignment {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Guest guest;
 
-    @Column(name = "share_ratio", nullable = false, precision = 3, scale = 2)
-    private BigDecimal shareRatio;
+    @Column(name = "quantity", nullable = false, precision = 10, scale = 2)
+    private BigDecimal quantity;
 
-    public ItemAssignment(Item item, Guest guest, BigDecimal shareRatio) {
+    public ItemAssignment(Item item, Guest guest, BigDecimal quantity) {
         this.item = item;
         this.guest = guest;
-        this.shareRatio = shareRatio;
+        this.quantity = quantity;
     }
 }
